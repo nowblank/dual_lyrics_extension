@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual Lyrics</title>
+  <link rel="stylesheet" href="../ui/theme.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body class="loading">
+  <header class="head">
+    <div class="np">
+      <h1 id="song">Dual Lyrics</h1>
+      <p id="artist"></p>
+    </div>
+    <button type="button" class="quiet icon" id="settingsBtn" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 6h12M4 14h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="6" r="2.2" fill="var(--surface)" stroke="currentColor" stroke-width="1.6"/><circle cx="13" cy="14" r="2.2" fill="var(--surface)" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+  </header>
+
+  <p class="note status" id="status" aria-live="polite"></p>
+
+  <div class="tools" id="tools" hidden>
+    <div class="timing" role="group" aria-label="Lyrics timing">
+      <button type="button" data-delta="-0.25" title="Show lyrics a quarter second earlier">−¼ s</button>
+      <output id="offset">As published</output>
+      <button type="button" data-delta="0.25" title="Show lyrics a quarter second later">+¼ s</button>
+      <button type="button" class="quiet" id="resetOffset" title="Go back to the published timing">Reset</button>
+    </div>
+    <div class="tr-toggle">
+      <span id="trLabel">Translation</span>
+      <label class="switch"><input type="checkbox" id="showTranslation" aria-labelledby="trLabel"><span></span></label>
+    </div>
+  </div>
+
+  <p class="note saved" id="timingNote" hidden></p>
+  <div class="hint" id="introHint" hidden>
+    <p id="introText"></p>
+    <button type="button" id="introBtn"></button>
+  </div>
+  <p class="note warn tr-note" id="trNote" hidden></p>
+
+  <main class="sheet" id="sheet" aria-label="Lyrics"></main>
+
+  <section class="empty" id="empty" hidden>
+    <p class="empty-msg" id="emptyMsg"></p>
+    <div class="empty-actions">
+      <button type="button" class="primary" id="findAnyway" hidden>Find lyrics anyway</button>
+      <button type="button" id="retry" hidden>Try again</button>
+    </div>
+  </section>
+
+  <section class="find" id="find" hidden>
+    <form id="searchForm">
+      <input id="q" type="search" placeholder="Artist and song name" autocomplete="off" aria-label="Artist and song name">
+      <button type="submit" class="primary">Search</button>
+    </form>
+    <p class="note" id="searchMsg"></p>
+    <ul class="results" id="results"></ul>
+    <button type="button" class="link" id="autoMatch" hidden>Go back to the automatic match</button>
+  </section>
+
+  <button type="button" class="follow primary" id="follow" hidden>Back to the current line</button>
+
+  <footer class="foot" id="foot" hidden>
+    <button type="button" class="link" id="wrongSong">Wrong song?</button>
+    <span class="note" id="footTip">Click a line to jump to it</span>
+  </footer>
+
+  <script src="../lib/core.js"></script>
+  <script src="../ui/common.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

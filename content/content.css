@@ -1,0 +1,113 @@
+/* Dual Lyrics overlay, drawn inside YouTube's player */
+
+/* Hide anything left behind by version 1 until the page is refreshed. */
+.dls-overlay { display: none !important; }
+
+.dl2-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 36;
+  --dl2-base: 22px;
+  --dl2-scale: 1;
+  --dl2-c1: #ffffff;
+  --dl2-c2: #ffd65c;
+  --dl2-c3: #a6e4f2;
+  --dl2-bg: rgba(8, 10, 22, 0.72);
+  --dl2-x: 50%;
+  --dl2-y: 80%;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", Roboto, "Noto Sans", "Noto Sans Devanagari", Arial, sans-serif;
+}
+.dl2-overlay.dl2-off .dl2-lines,
+.dl2-overlay.dl2-ad .dl2-lines { display: none; }
+
+.dl2-lines {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 88%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.16em;
+  text-align: center;
+  font-size: calc(var(--dl2-base) * var(--dl2-scale));
+  line-height: 1.28;
+  transition: bottom 0.2s ease, top 0.2s ease;
+}
+.dl2-pos-bottom .dl2-lines { bottom: 6%; }
+/* Lift the lyrics above YouTube's control bar while it is showing */
+.html5-video-player:not(.ytp-autohide) .dl2-pos-bottom .dl2-lines { bottom: max(72px, 12%); }
+.dl2-pos-top .dl2-lines { top: 7%; }
+.dl2-pos-custom .dl2-lines {
+  left: var(--dl2-x);
+  top: var(--dl2-y);
+  transform: translate(-50%, -50%);
+  transition: none;
+}
+
+.dl2-drag .dl2-lines {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.dl2-dragging .dl2-lines { cursor: grabbing; }
+.dl2-dragging .dl2-line { outline: 2px dashed rgba(255, 255, 255, 0.55); outline-offset: 2px; }
+
+.dl2-line {
+  padding: 0.04em 0.42em 0.1em;
+  border-radius: 0.22em;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.dl2-line.dl2-empty { display: none; }
+
+.dl2-orig { color: var(--dl2-c1); font-weight: 600; }
+.dl2-trans { color: var(--dl2-c2); font-weight: 500; font-size: 0.92em; }
+.dl2-roman { color: var(--dl2-c3); font-weight: 500; font-size: 0.8em; }
+
+.dl2-style-box .dl2-line {
+  background: var(--dl2-bg);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.dl2-style-outline .dl2-line {
+  background: none;
+  text-shadow:
+    -0.05em -0.05em 0 #000, 0.05em -0.05em 0 #000, -0.05em 0.05em 0 #000, 0.05em 0.05em 0 #000,
+    0 0 0.25em rgba(0, 0, 0, 0.9), 0 0.06em 0.3em rgba(0, 0, 0, 0.8);
+}
+
+.dl2-pop .dl2-line:not(.dl2-empty) { animation: dl2-in 0.16s ease-out; }
+@keyframes dl2-in {
+  from { opacity: 0; transform: translateY(0.12em); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl2-pop .dl2-line:not(.dl2-empty) { animation: none; }
+  .dl2-lines { transition: none; }
+}
+
+.dl2-toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: rgba(14, 16, 34, 0.86);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.dl2-toast.dl2-show { opacity: 1; }
+.dl2-toast-low .dl2-toast { top: auto; bottom: 64px; }
+
+/* While lyrics are showing, YouTube's own subtitles would sit on top of them. */
+.dl2-hide-cc .ytp-caption-window-container { display: none !important; }

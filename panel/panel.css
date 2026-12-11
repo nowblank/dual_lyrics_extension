@@ -1,0 +1,170 @@
+html, body { height: 100%; }
+body {
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  overflow: hidden;
+}
+
+/* Now playing */
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 16px 4px 18px;
+}
+.np { flex: 1; min-width: 0; }
+.np h1 {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.np p { color: var(--soft); margin-top: 2px; overflow-wrap: anywhere; }
+.np p:empty { display: none; }
+.icon { padding: 6px; display: grid; place-items: center; border-radius: 8px; }
+
+.status { padding: 2px 18px 8px; }
+.status:empty { display: none; }
+
+/* Timing and translation controls */
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 16px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.timing { display: flex; align-items: center; gap: 4px; }
+.timing button { padding: 4px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.timing output {
+  min-width: 92px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tr);
+  font-variant-numeric: tabular-nums;
+}
+.tr-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+
+.hint {
+  margin: 10px 16px 0;
+  padding: 9px 11px 10px 13px;
+  border-radius: 8px;
+  background: var(--raise);
+  box-shadow: inset 3px 0 0 var(--amber);
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.hint button { justify-self: start; }
+.tr-note { padding: 8px 18px 0; }
+.saved { padding: 8px 18px 0; color: var(--ok); }
+
+/* The lyric sheet */
+.sheet {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 12px 45vh 10px;
+  scroll-behavior: auto;
+  overscroll-behavior: contain;
+  /* soften the edges where lines scroll in and out */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 26px), transparent 100%);
+}
+.sheet:empty { display: none; }
+.ln {
+  position: relative;
+  padding: 7px 14px 8px 12px;
+  border-radius: 8px;
+  border-left: 3px solid transparent;
+  transition: opacity 0.25s, background-color 0.25s;
+}
+.synced .ln { cursor: pointer; }
+.synced .ln:hover { background: var(--raise); }
+.ln .o {
+  font: 500 17px/1.38 var(--lyric);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ln .t {
+  font: 400 14.5px/1.4 var(--ui);
+  color: var(--tr);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.ln .r {
+  font: 400 13px/1.35 var(--ui);
+  color: var(--ro);
+  margin-top: 1px;
+  overflow-wrap: anywhere;
+}
+.gap { height: 16px; }
+
+.synced .ln { opacity: 0.78; }
+.synced .ln.past { opacity: 0.42; }
+.synced .ln.cur {
+  opacity: 1;
+  border-left-color: var(--amber);
+  background: var(--cur-bg);
+}
+.synced .ln.cur .o { font-weight: 600; }
+
+.now {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 9px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--soft);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+}
+.ln:hover .now, .ln:focus-within .now, .now:focus-visible { opacity: 1; pointer-events: auto; }
+.now:hover { color: var(--ink); background: var(--surface); }
+
+/* Empty and search states */
+.empty {
+  padding: 28px 20px 8px;
+  display: grid;
+  gap: 12px;
+}
+.empty-msg { font: 500 16px/1.45 var(--display); color: var(--ink); }
+.empty-actions { display: flex; gap: 8px; }
+.empty-actions:not(:has(button:not([hidden]))) { display: none; }
+.find { padding: 10px 16px 16px; border-top: 1px solid var(--line); }
+.empty + .find { border-top: 0; }
+#searchForm { display: flex; gap: 6px; }
+#searchForm input { flex: 1; }
+#searchMsg { margin-top: 7px; }
+#searchMsg:empty { display: none; }
+#autoMatch { margin-top: 8px; }
+
+.follow {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  padding: 7px 14px;
+  box-shadow: var(--shadow);
+  z-index: 2;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px 10px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.foot .note { font-size: 12.5px; text-align: right; }

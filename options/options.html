@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual Lyrics settings</title>
+  <link rel="stylesheet" href="../ui/theme.css">
+  <link rel="stylesheet" href="../content/content.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body class="loading">
+  <div class="page">
+    <header class="top">
+      <img src="../icons/icon48.png" alt="" width="40" height="40">
+      <div>
+        <h1>Dual Lyrics</h1>
+        <p class="note">Settings are saved as you change them.</p>
+      </div>
+    </header>
+
+    <section class="welcome" id="welcome" hidden>
+      <h2 id="welcomeTitle"></h2>
+      <p id="welcomeText"></p>
+    </section>
+
+    <div class="layout">
+      <div class="settings">
+
+        <section class="group" aria-labelledby="h-video">
+          <h2 id="h-video">On the video</h2>
+
+          <div class="item">
+            <label for="fontScale">Text size <b id="fontScaleVal">100%</b></label>
+            <input type="range" id="fontScale" data-key="fontScale" min="60" max="200" step="10">
+          </div>
+
+          <fieldset class="item">
+            <legend>Position</legend>
+            <div class="choices">
+              <label><input type="radio" name="position" value="bottom"> Bottom</label>
+              <label><input type="radio" name="position" value="top"> Top</label>
+              <label><input type="radio" name="position" value="custom"> Where I dragged it</label>
+            </div>
+          </fieldset>
+
+          <div class="item row">
+            <div>
+              <p class="label" id="l-drag">Let me drag the lyrics on the video</p>
+              <p class="note">Hold the lyrics and move them, for example off a singer's face.</p>
+            </div>
+            <label class="switch"><input type="checkbox" data-key="draggable" aria-labelledby="l-drag"><span></span></label>
+          </div>
+
+          <fieldset class="item">
+            <legend>Background</legend>
+            <div class="choices">
+              <label><input type="radio" name="boxStyle" value="box"> Dark box</label>
+              <label><input type="radio" name="boxStyle" value="outline"> Outlined text, no box</label>
+            </div>
+          </fieldset>
+
+          <div class="item" id="opacityItem">
+            <label for="boxOpacity">Box darkness <b id="boxOpacityVal">72%</b></label>
+            <input type="range" id="boxOpacity" data-key="boxOpacity" min="0" max="100" step="2">
+          </div>
+
+          <fieldset class="item">
+            <legend>Colours</legend>
+            <div class="colors">
+              <label><input type="color" data-key="colorOrig"> Original line</label>
+              <label><input type="color" data-key="colorTrans"> Translation</label>
+              <label><input type="color" data-key="colorRoman"> English letters line</label>
+            </div>
+            <button type="button" class="link" id="resetColors">Reset colours</button>
+          </fieldset>
+
+          <div class="item row">
+            <div>
+              <p class="label" id="l-cc">Hide YouTube's own subtitles while lyrics show</p>
+              <p class="note">Otherwise both sit at the bottom of the video, on top of each other.</p>
+            </div>
+            <label class="switch"><input type="checkbox" data-key="hideYtCaptions" aria-labelledby="l-cc"><span></span></label>
+          </div>
+        </section>
+
+        <section class="group" aria-labelledby="h-tr">
+          <h2 id="h-tr">Translation</h2>
+
+          <div class="item row">
+            <p class="label" id="l-show">Show the translated line</p>
+            <label class="switch"><input type="checkbox" data-key="showTranslation" aria-labelledby="l-show"><span></span></label>
+          </div>
+
+          <div class="item">
+            <label for="targetLang">Second language</label>
+            <select id="targetLang" data-key="targetLang"></select>
+          </div>
+
+          <div class="item">
+            <label for="altLang">If the song is already in <span class="lang-name">Hindi</span>, translate it to</label>
+            <select id="altLang" data-key="altLang"></select>
+          </div>
+
+          <fieldset class="item" id="scriptItem">
+            <legend>Write the <span class="lang-name">Hindi</span> line in</legend>
+            <div class="choices stacked">
+              <label><input type="radio" name="script" value="native"> <span><span class="lang-name">Hindi</span> letters</span> <span class="sample" id="sNative"></span></label>
+              <label><input type="radio" name="script" value="latin"> <span>English letters</span> <span class="sample" id="sLatin"></span></label>
+              <label><input type="radio" name="script" value="both"> Both, one under the other</label>
+            </div>
+            <p class="note" id="scriptNote" hidden>This language already uses English letters, so this choice doesn't change anything for it.</p>
+          </fieldset>
+
+          <fieldset class="item">
+            <legend>Translation service</legend>
+            <div class="engines">
+              <label class="engine">
+                <input type="radio" name="engine" value="free">
+                <span>
+                  <b>Free</b>
+                  <span class="note">Edge's built-in offline translator when it's set up on this computer, otherwise Bing, with Google as a last resort. Fast, but song lyrics often come out word for word.</span>
+                </span>
+              </label>
+              <label class="engine">
+                <input type="radio" name="engine" value="claude">
+                <span>
+                  <b>Claude AI, with your own API key</b>
+                  <span class="note">Understands lyrics, slang and poetry much better. The free translation shows first and is replaced when Claude's is ready. You pay Anthropic a little for each new song; saved songs cost nothing to replay.</span>
+                </span>
+              </label>
+            </div>
+            <div class="claude" id="claudeBox" hidden>
+              <label for="claudeKey">API key</label>
+              <div class="keyrow">
+                <input type="password" id="claudeKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+                <button type="button" id="showKey">Show</button>
+              </div>
+              <p class="note">Create one in the Claude Console under <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">API keys</a>. It is kept on this computer only.</p>
+              <label for="claudeModel">Model</label>
+              <select id="claudeModel" data-key="claudeModel"></select>
+              <div class="keyrow">
+                <button type="button" id="testKey">Test the key</button>
+                <p class="note" id="keyStatus" aria-live="polite"></p>
+              </div>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="group" aria-labelledby="h-check">
+          <h2 id="h-check">Check translation services</h2>
+          <p class="note">See which free services work on this computer right now, and set up Edge's offline translator.</p>
+          <button type="button" id="checkTr">Check now</button>
+          <ul class="checks" id="trChecks"></ul>
+        </section>
+
+        <section class="group" aria-labelledby="h-find">
+          <h2 id="h-find">Finding lyrics</h2>
+          <fieldset class="item">
+            <legend>Look for lyrics automatically on</legend>
+            <div class="choices stacked">
+              <label><input type="radio" name="autoSearch" value="music"> Music videos only <span class="note">Skips videos that don't look like songs, such as vlogs and tutorials. You can still search on any video from the popup.</span></label>
+              <label><input type="radio" name="autoSearch" value="all"> Every video</label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="group" aria-labelledby="h-keys">
+          <h2 id="h-keys">Keyboard shortcuts</h2>
+          <table class="keys">
+            <tbody id="keysBody">
+              <tr><td><kbd>]</kbd> and <kbd>[</kbd></td><td>Lyrics a quarter second later or earlier (on the video)</td></tr>
+              <tr><td><kbd>Shift</kbd> + <kbd>]</kbd> and <kbd>[</kbd></td><td>Lyrics 2 seconds later or earlier</td></tr>
+            </tbody>
+          </table>
+          <button type="button" id="changeKeys">Change shortcuts</button>
+          <p class="note" id="keysNote" hidden>Open <b>edge://extensions/shortcuts</b> in the address bar to change them.</p>
+        </section>
+
+        <section class="group" aria-labelledby="h-data">
+          <h2 id="h-data">Saved data</h2>
+
+          <div class="item row">
+            <div>
+              <p class="label" id="l-remember">Remember my timing fixes</p>
+              <p class="note">When you fix the timing of a song, it is saved and used the next time you play it, including other uploads of the same recording.</p>
+            </div>
+            <label class="switch"><input type="checkbox" data-key="rememberTiming" aria-labelledby="l-remember"><span></span></label>
+          </div>
+
+          <div class="item">
+            <p class="label">Timing fixes</p>
+            <p id="timingText" class="note">Counting…</p>
+            <div class="btnrow">
+              <button type="button" id="exportTiming">Save a backup file</button>
+              <button type="button" id="importTiming">Restore from a backup file</button>
+              <button type="button" class="quiet" id="forgetTiming">Forget all timing fixes</button>
+              <input type="file" id="importFile" accept=".json,application/json" hidden>
+            </div>
+            <p class="note" id="timingMsg" aria-live="polite"></p>
+            <p class="note">Removing the extension from Edge deletes its saved data. Keep a backup file if you might reinstall it.</p>
+          </div>
+
+          <div class="item">
+            <p class="label">Lyrics and translations</p>
+            <p id="storageText" class="note">Counting…</p>
+            <button type="button" id="clearCache">Clear saved lyrics and translations</button>
+            <p class="note">Timing fixes are kept.</p>
+          </div>
+        </section>
+
+        <section class="group about">
+          <p class="note">Version <span id="version"></span>. Lyrics come from <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>, a free community database where anyone can add songs that are missing.</p>
+        </section>
+      </div>
+
+      <aside class="preview-col" aria-label="Preview">
+        <div class="preview">
+          <div class="stage html5-video-player ytp-autohide" id="stage">
+            <div class="dl2-overlay" id="pv">
+              <div class="dl2-lines">
+                <div class="dl2-line dl2-orig" id="pvOrig">Every window holds a different song</div>
+                <div class="dl2-line dl2-trans" id="pvTrans"></div>
+                <div class="dl2-line dl2-roman" id="pvRoman"></div>
+              </div>
+            </div>
+          </div>
+          <p class="note">Preview. The lyrics change size with the video player.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="../lib/core.js"></script>
+  <script src="../ui/common.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
