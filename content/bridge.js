@@ -167,11 +167,12 @@
     document.dispatchEvent(new CustomEvent('dl2:player-data', { detail: JSON.stringify(out) }));
   });
 
-  // Edge's built-in offline translator (Translator and LanguageDetector web APIs).
+  // The browser's built-in offline translator (Translator and LanguageDetector web
+  // APIs, in Edge and Chrome). Firefox and Safari don't have it; Bing is used there.
   const baseCode = (c) => String(c || '').toLowerCase().split('-')[0];
   async function offlineTranslate(texts, to) {
     if (typeof Translator === 'undefined' || typeof LanguageDetector === 'undefined') {
-      throw new Error('not in this version of Edge');
+      throw new Error('this browser has no built-in translator');
     }
     const da = await LanguageDetector.availability();
     if (da !== 'available') throw new Error('needs a one-time download (Settings, Check translation services)');

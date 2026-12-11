@@ -162,5 +162,101 @@
     }
   }
 
-  window.UI = { $, el, fillLanguages, debounce, settings, save, saveSoon, saveNow, setTargetLang, targetTab, isYouTube, askTab, describe, nowPlaying, introHint, timingNote, search, renderResults };
+
+  // ---------------------------------------------------------------------------
+  // Which browser this is, and things that differ between browsers
+  // ---------------------------------------------------------------------------
+  /** 'firefox' | 'safari' | 'edge' | 'opera' | 'brave' | 'vivaldi' | 'chrome' */
+  function browserKind() {
+    const ua = navigator.userAgent || '';
+    if (typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.getBrowserInfo === 'function') return 'firefox';
+    if (/Firefox\//.test(ua)) return 'firefox';
+    if (/Safari\//.test(ua) && !/(Chrome|Chromium|CriOS|Edg)\//.test(ua)) return 'safari';
+    if (/Edg\//.test(ua)) return 'edge';
+    if (/OPR\//.test(ua)) return 'opera';
+    if (/Vivaldi\//.test(ua)) return 'vivaldi';
+    if (navigator.brave) return 'brave';
+    return 'chrome';
+  }
+  const BROWSER_NAMES = { firefox: 'Firefox', safari: 'Safari', edge: 'Edge', opera: 'Opera', brave: 'Brave', vivaldi: 'Vivaldi', chrome: 'Chrome' };
+  function browserName() { return BROWSER_NAMES[browserKind()]; }
+
+  /** Where the keyboard shortcuts are changed, as text for the user. */
+  function shortcutsHint() {
+    switch (browserKind()) {
+      case 'firefox': return 'Open about:addons, click the gear button, and choose Manage Extension Shortcuts.';
+      case 'safari': return 'Safari has no page for changing extension shortcuts, so these keys stay as they are.';
+      case 'edge': return 'Open edge://extensions/shortcuts in the address bar.';
+      case 'opera': return 'Open opera://extensions/shortcuts in the address bar.';
+      case 'vivaldi': return 'Open vivaldi://extensions/shortcuts in the address bar.';
+      case 'brave': return 'Open brave://extensions/shortcuts in the address bar.';
+      default: return 'Open chrome://extensions/shortcuts in the address bar.';
+    }
+  }
+
+  /** Sites Dual Lyrics needs. Firefox and Safari let people switch these off. */
+  const REQUIRED_ORIGINS = ['https://www.youtube.com/*', 'https://music.youtube.com/*', 'https://lrclib.net/*'];
+  async function hasSiteAccess() {
+    try {
+      if (!chrome.permissions || !chrome.permissions.contains) return true;
+      return await chrome.permissions.contains({ origins: REQUIRED_ORIGINS });
+    } catch (e) {
+      return true; // can't tell: assume yes rather than nag
+    }
+  }
+  /** Must be called straight from a click (browsers only show the prompt then). */
+  function requestSiteAccess() {
+    try {
+      // The translation sites are asked for too, but lyrics work without them.
+      const all = (chrome.runtime.getManifest().host_permissions || REQUIRED_ORIGINS).slice();
+      return Promise.resolve(chrome.permissions.request({ origins: all })).catch(() => false);
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
+  /**
+   * Opens the lyrics panel for a tab: the browser's sidebar where there is one
+   * (Edge, Chrome and Brave side panel, Firefox sidebar), otherwise a small window
+   * next to the video, or a new tab on phones. Call it straight from a click.
+   * Resolves to where it opened: 'sidebar' | 'window' | 'tab'.
+   */
+  function openPanel(tab) {
+    const url = chrome.runtime.getURL('panel/panel.html' + (tab && tab.id != null ? '?tab=' + tab.id : ''));
+    // Firefox: must be the very first thing in the click, before anything is awaited.
+    const fxSidebar = typeof browser !== 'undefined' && browser.sidebarAction && browser.sidebarAction.open;
+    if (fxSidebar) {
+      return browser.sidebarAction.open().then(() => 'sidebar', () => openWindowOrTab(url));
+    }
+    if (chrome.sidePanel && typeof chrome.sidePanel.open === 'function') {
+      return (async () => {
+        try {
+          const windowId = tab ? tab.windowId : (await chrome.windows.getCurrent()).id;
+          await chrome.sidePanel.open({ windowId });
+          return 'sidebar';
+        } catch (e) {
+          return openWindowOrTab(url);
+        }
+      })();
+    }
+    return openWindowOrTab(url);
+  }
+  async function openWindowOrTab(url) {
+    if (chrome.windows && typeof chrome.windows.create === 'function') {
+      try {
+        let left, top;
+        try {
+          const w = await chrome.windows.getCurrent();
+          if (w && w.left != null && w.width) { left = Math.max(0, w.left + w.width - 440); top = (w.top || 0) + 80; }
+        } catch (e) { /* place it where the browser likes */ }
+        await chrome.windows.create({ url, type: 'popup', width: 420, height: 720, left, top });
+        return 'window';
+      } catch (e) { /* no windows here (phones): use a tab */ }
+    }
+    await chrome.tabs.create({ url });
+    return 'tab';
+  }
+
+  window.UI = { $, el, fillLanguages, debounce, settings, save, saveSoon, saveNow, setTargetLang, targetTab, isYouTube, askTab, describe, nowPlaying, introHint, timingNote, search, renderResults,
+    browserKind, browserName, shortcutsHint, hasSiteAccess, requestSiteAccess, openPanel };
 })();

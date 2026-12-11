@@ -182,9 +182,20 @@
         $('keysBody').append(el('tr', null, cell, el('td', { text: c.description })));
       }
     } catch (e) { /* not available */ }
+    $('keysNote').textContent = UI.shortcutsHint();
+    const kind = UI.browserKind();
+    if (kind === 'safari') { $('changeKeys').hidden = true; $('keysNote').hidden = false; }
     $('changeKeys').addEventListener('click', async () => {
-      try { await chrome.tabs.create({ url: 'edge://extensions/shortcuts' }); } catch (e) {
-        try { await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }); } catch (e2) { $('keysNote').hidden = false; }
+      try {
+        if (kind === 'firefox') {
+          // Firefox 137 and later can open its shortcuts page directly.
+          if (chrome.commands && typeof chrome.commands.openShortcutSettings === 'function') await chrome.commands.openShortcutSettings();
+          else throw new Error('older Firefox');
+        } else {
+          await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }); // Edge, Brave and Opera understand this too
+        }
+      } catch (e) {
+        $('keysNote').hidden = false;
       }
     });
   }
@@ -306,7 +317,7 @@
 
   async function checkOffline(row) {
     if (typeof Translator === 'undefined' || typeof LanguageDetector === 'undefined') {
-      row.set('Not available in this version of Edge. Updating Edge may add it.', '');
+      row.set(UI.browserName() + ' has no built-in offline translator, so Bing and Google are used. (Edge and Chrome have one.)', '');
       return;
     }
     const states = [await LanguageDetector.availability()];
@@ -323,10 +334,10 @@
       return;
     }
     if (states.includes('unavailable')) {
-      row.set("Edge can't translate between these languages offline. Bing and Google are used instead.", '');
+      row.set(UI.browserName() + " can't translate between these languages offline. Bing and Google are used instead.", '');
       return;
     }
-    row.set('Needs a one-time download from Microsoft, then it works without the internet.', '');
+    row.set('Needs a one-time download by ' + UI.browserName() + ', then it works without the internet.', '');
     row.button('Download now', async (b) => {
       b.disabled = true;
       const progress = (label) => ({ monitor(m) { m.addEventListener('downloadprogress', (e) => row.set(label + ' ' + Math.round((e.loaded || 0) * 100) + '%', '')); } });
@@ -349,7 +360,7 @@
   $('checkTr').addEventListener('click', async () => {
     $('trChecks').textContent = '';
     $('checkTr').disabled = true;
-    const offline = checkRow("Edge's offline translator");
+    const offline = checkRow(UI.browserName() + "'s offline translator");
     const online = { Bing: checkRow('Bing'), Google: checkRow('Google') };
     try { await checkOffline(offline); } catch (e) { offline.set('Could not check: ' + e.message, 'warn'); }
     let r;
@@ -391,7 +402,12 @@
     refreshView();
   });
 
+  // Firefox and Safari can leave sites switched off for an extension.
+  async function checkAccess() { $('access').hidden = await UI.hasSiteAccess(); }
+  $('allowAccess').addEventListener('click', () => { UI.requestSiteAccess().then(checkAccess); });
+
   (async () => {
+    checkAccess();
     s = await UI.settings();
     bind();
     refreshView();

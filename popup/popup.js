@@ -45,8 +45,10 @@
   // ---------------------------------------------------------------------------
   // The YouTube tab
   // ---------------------------------------------------------------------------
+  let accessOk = true;
   async function refresh() {
     st = tab ? await UI.askTab(tab.id, { type: 'status' }) : null;
+    if (!st && tab && UI.isYouTube(tab.url)) accessOk = await UI.hasSiteAccess();
     render();
   }
 
@@ -57,6 +59,13 @@
     const d = UI.describe(st, tab && tab.url);
     $('state').textContent = d.text;
     $('state').classList.toggle('warn', d.tone === 'warn');
+    // Firefox and Safari let people turn off a site for an extension.
+    const blocked = !st && !accessOk;
+    $('allowAccess').hidden = !blocked;
+    if (blocked) {
+      $('state').textContent = 'Dual Lyrics needs your permission to work on YouTube and to fetch lyrics.';
+      $('state').classList.add('warn');
+    }
 
     $('findAnyway').hidden = !(st && st.enabled && st.phase === 'notmusic');
     $('retry').hidden = !(st && st.enabled && st.phase === 'error');
@@ -104,14 +113,17 @@
     command({ type: 'autoMatch' });
   });
 
-  $('openPanel').addEventListener('click', async () => {
-    try {
-      const windowId = tab ? tab.windowId : (await chrome.windows.getCurrent()).id;
-      await chrome.sidePanel.open({ windowId });
-      window.close();
-    } catch (e) {
-      $('state').textContent = 'Could not open the panel here. Right-click the Dual Lyrics icon and choose "Open in sidebar".';
-    }
+  $('openPanel').addEventListener('click', () => {
+    UI.openPanel(tab).then(
+      () => window.close(),
+      () => { $('state').textContent = 'Could not open the lyrics panel here.'; }
+    );
+  });
+  $('allowAccess').addEventListener('click', () => {
+    UI.requestSiteAccess().then((ok) => {
+      $('allowAccess').hidden = !!ok;
+      if (ok) $('state').textContent = 'Thanks. Refresh this YouTube tab once so Dual Lyrics can start here.';
+    });
   });
   $('openOptions').addEventListener('click', () => { chrome.runtime.openOptionsPage(); window.close(); });
   $('copyDetails').addEventListener('click', async () => {
