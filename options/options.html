@@ -18,6 +18,12 @@
       </div>
     </header>
 
+    <section class="welcome access" id="access" hidden>
+      <h2>Dual Lyrics needs your permission</h2>
+      <p>Your browser hasn't allowed Dual Lyrics on YouTube and the lyrics site yet, so lyrics can't appear.</p>
+      <button type="button" class="primary" id="allowAccess">Allow access</button>
+    </section>
+
     <section class="welcome" id="welcome" hidden>
       <h2 id="welcomeTitle"></h2>
       <p id="welcomeText"></p>
@@ -118,7 +124,7 @@
                 <input type="radio" name="engine" value="free">
                 <span>
                   <b>Free</b>
-                  <span class="note">Edge's built-in offline translator when it's set up on this computer, otherwise Bing, with Google as a last resort. Fast, but song lyrics often come out word for word.</span>
+                  <span class="note">The browser's built-in offline translator when it has one and it's set up (Edge and Chrome do), otherwise Bing, with Google as a last resort. Fast, but song lyrics often come out word for word.</span>
                 </span>
               </label>
               <label class="engine">
@@ -148,7 +154,7 @@
 
         <section class="group" aria-labelledby="h-check">
           <h2 id="h-check">Check translation services</h2>
-          <p class="note">See which free services work on this computer right now, and set up Edge's offline translator.</p>
+          <p class="note">See which free services work on this computer right now, and set up the browser's offline translator where there is one.</p>
           <button type="button" id="checkTr">Check now</button>
           <ul class="checks" id="trChecks"></ul>
         </section>
@@ -173,7 +179,7 @@
             </tbody>
           </table>
           <button type="button" id="changeKeys">Change shortcuts</button>
-          <p class="note" id="keysNote" hidden>Open <b>edge://extensions/shortcuts</b> in the address bar to change them.</p>
+          <p class="note" id="keysNote" hidden></p>
         </section>
 
         <section class="group" aria-labelledby="h-data">
@@ -197,7 +203,7 @@
               <input type="file" id="importFile" accept=".json,application/json" hidden>
             </div>
             <p class="note" id="timingMsg" aria-live="polite"></p>
-            <p class="note">Removing the extension from Edge deletes its saved data. Keep a backup file if you might reinstall it.</p>
+            <p class="note">Removing the extension from your browser deletes its saved data. Keep a backup file if you might reinstall it.</p>
           </div>
 
           <div class="item">

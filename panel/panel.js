@@ -1,4 +1,7 @@
-/* Dual Lyrics for YouTube - the lyrics panel in Edge's sidebar. */
+/*
+ * Dual Lyrics for YouTube - the lyrics panel. Shown in the browser's sidebar
+ * where there is one, otherwise in a small window (with ?tab= naming the video's tab).
+ */
 (() => {
   'use strict';
   const DLS = window.DLS;

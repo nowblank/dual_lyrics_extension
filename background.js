@@ -3,7 +3,9 @@
  * Finds lyrics on LRCLIB, translates them (Microsoft or Google for free, or
  * Claude with the user's own key), caches everything, and handles shortcuts.
  */
-importScripts('lib/core.js');
+// Chromium and Safari run this file as a service worker and load the shared
+// helpers here. Firefox runs it as a background page that already loaded them.
+if (typeof importScripts === 'function' && !self.DLS) importScripts('lib/core.js');
 const DLS = self.DLS;
 
 const LRCLIB = 'https://lrclib.net/api';
@@ -48,7 +50,7 @@ async function injectIntoOpenTabs() {
 }
 
 // -----------------------------------------------------------------------------
-// Keyboard shortcuts (set in edge://extensions/shortcuts)
+// Keyboard shortcuts (changed on the browser's extension shortcuts page)
 // -----------------------------------------------------------------------------
 chrome.commands.onCommand.addListener(async (command) => {
   const s = await getSettings();
@@ -374,13 +376,13 @@ async function loadTranslation(key, texts) {
 }
 
 /**
- * Free translation. Tries Edge's built-in offline translator (it runs in the
- * YouTube tab), then Bing, then Google. Switches to `alt` when the song is
+ * Free translation. Tries the browser's built-in offline translator (Edge and
+ * Chrome have one; it runs in the YouTube tab), then Bing, then Google. Switches to `alt` when the song is
  * already in `to`. The offline translator can't write Latin letters, so it is
  * skipped when those are wanted.
  */
 async function translateFree(texts, { to, alt, wantRoman, tabId }) {
-  const engines = [['Edge (offline)', deviceTranslate, false], ['Bing', bingTranslate, true], ['Google', googleTranslate, true]];
+  const engines = [['your browser (offline)', deviceTranslate, false], ['Bing', bingTranslate, true], ['Google', googleTranslate, true]];
   const errors = [];
   for (const [name, fn, romanizes] of engines) {
     if (wantRoman && !romanizes && DLS.isNonLatin(to)) continue;
@@ -438,7 +440,7 @@ function httpError(status) {
   return e;
 }
 
-// --- Edge's built-in offline translator (asked through the YouTube tab) ------------
+// --- The browser's built-in offline translator (asked through the YouTube tab) -----
 async function deviceTranslate(texts, to, wantRoman, ctx) {
   if (!ctx || ctx.tabId == null) throw new Error('only available from a YouTube tab');
   let r;

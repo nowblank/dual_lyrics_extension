@@ -817,7 +817,7 @@
     }
   }
 
-  /** Asks the page bridge to use Edge's built-in offline translator. */
+  /** Asks the page bridge to use the browser's built-in offline translator. */
   let deviceSeq = 0;
   function deviceTranslate(texts, to) {
     return new Promise((resolve) => {
