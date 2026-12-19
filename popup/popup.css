@@ -50,6 +50,7 @@ body {
 
 .nudges { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 8px 0; }
 .nudges button { padding: 6px 0; font-variant-numeric: tabular-nums; font-size: 13px; }
+.nudges.pauses { grid-template-columns: 3fr 2fr; margin-top: 0; }
 #resetOffset { color: var(--soft); }
 .saved { margin: -2px 0 8px; color: var(--ok); }
 

@@ -73,7 +73,12 @@
 
     const synced = !!(st && st.enabled && st.phase === 'ready' && st.kind === 'synced');
     $('timing').hidden = !synced;
-    if (st) $('offset').textContent = DLS.formatOffset(st.offset);
+    if (st) $('offset').textContent = UI.timingLabel(st);
+    const holding = !!(st && st.holding);
+    $('holdBtn').textContent = holding ? 'Singing is back' : 'Pause lyrics';
+    $('holdBtn').classList.toggle('primary', holding);
+    $('holdBtn').setAttribute('aria-pressed', String(holding));
+    $('undoTiming').hidden = !(st && st.canUndo);
     const tn = UI.timingNote(st);
     $('timingNote').hidden = !tn;
     $('timingNote').textContent = tn;
@@ -105,6 +110,8 @@
     b.addEventListener('click', () => command({ type: 'nudge', delta: Number(b.dataset.delta) }));
   });
   $('resetOffset').addEventListener('click', () => command({ type: 'resetOffset' }));
+  $('holdBtn').addEventListener('click', () => command({ type: 'hold' }));
+  $('undoTiming').addEventListener('click', () => command({ type: 'undoTiming' }));
   $('introBtn').addEventListener('click', (e) => command({ type: 'setOffset', value: Number(e.currentTarget.dataset.value) }));
   $('findAnyway').addEventListener('click', () => command({ type: 'findAnyway' }));
   $('retry').addEventListener('click', () => command({ type: 'retry' }));

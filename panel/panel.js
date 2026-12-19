@@ -92,7 +92,8 @@
         const before = st;
         st = msg.status;
         const sheetChanged = !before || before.phase !== st.phase || before.kind !== st.kind ||
-          before.enabled !== st.enabled || before.trLang !== st.trLang;
+          before.enabled !== st.enabled || before.trLang !== st.trLang ||
+          JSON.stringify(before.pauses || []) !== JSON.stringify(st.pauses || []) || before.offset !== st.offset;
         render(sheetChanged);
         break;
       }
@@ -139,6 +140,14 @@
     $('tools').hidden = !lyricsShown;
     $('tools').querySelector('.timing').hidden = !synced;
     if (st) $('offset').textContent = DLS.formatOffset(st.offset);
+    $('pauseTools').hidden = !synced;
+    const holding = !!(st && st.holding);
+    $('holdBtn').textContent = holding ? 'Singing is back' : 'Pause lyrics';
+    $('holdBtn').classList.toggle('holding', holding);
+    $('holdBtn').setAttribute('aria-pressed', String(holding));
+    $('undoTiming').hidden = !(st && st.canUndo);
+    const nPauses = st && st.pauses ? st.pauses.length : 0;
+    $('pauseCount').textContent = nPauses ? nPauses + (nPauses === 1 ? ' pause fixed' : ' pauses fixed') : '';
     $('showTranslation').checked = !!settings.showTranslation;
 
     const tn = synced ? UI.timingNote(st) : '';
@@ -187,7 +196,19 @@
     if (!show) return;
     const nonLatin = DLS.isNonLatin(st.trLang || settings.targetLang);
     const frag = document.createDocumentFragment();
+    // Marks where the video stops for a scene, just before the first line after the pause.
+    const marks = synced ? UI.pauseList(st) : [];
+    let m = 0;
+    const markBefore = (t) => {
+      while (m < marks.length && (t == null || marks[m].at <= t + 0.001)) {
+        const p = marks[m++];
+        frag.append(el('div', { class: 'pause-mark' },
+          el('span', { text: UI.pauseText(p) }),
+          el('button', { type: 'button', class: 'quiet', 'data-rmpause': p.i, title: 'Remove this pause fix', text: 'Remove' })));
+      }
+    };
     lines.forEach((l, i) => {
+      if (synced && l.text && l.t != null) markBefore(l.t);
       if (!l.text) {
         frag.append(el('div', { class: 'gap', 'aria-hidden': 'true' }));
         rows.push(null);
@@ -200,11 +221,12 @@
         p.roman ? el('p', { class: 'r', text: p.roman }) : null,
         synced ? el('button', {
           type: 'button', class: 'now quiet', 'data-now': i,
-          title: 'The singer is on this line right now: sync the lyrics to it', text: 'Sung now'
+          title: 'The singer is on this line right now: sync the lyrics to it (after a pause in the video, from this line on)', text: 'Sung now'
         }) : null);
       rows.push(row);
       frag.append(row);
     });
+    if (synced) markBefore(null);
     sheet.append(frag);
     if (synced && follow) applyIdx(idx, true);
     else {
@@ -265,6 +287,8 @@
 
   $('sheet').addEventListener('click', (e) => {
     if (!st || st.kind !== 'synced') return;
+    const rm = e.target.closest('[data-rmpause]');
+    if (rm) { send({ type: 'removePause', i: Number(rm.dataset.rmpause) }); return; }
     const now = e.target.closest('[data-now]');
     if (now) {
       send({ type: 'syncLine', i: Number(now.dataset.now) });
@@ -292,6 +316,8 @@
     b.addEventListener('click', () => send({ type: 'nudge', delta: Number(b.dataset.delta) }));
   });
   $('resetOffset').addEventListener('click', () => send({ type: 'resetOffset' }));
+  $('holdBtn').addEventListener('click', () => send({ type: 'hold' }));
+  $('undoTiming').addEventListener('click', () => send({ type: 'undoTiming' }));
   $('introBtn').addEventListener('click', (e) => send({ type: 'setOffset', value: Number(e.currentTarget.dataset.value) }));
   $('showTranslation').addEventListener('change', (e) => UI.save({ showTranslation: e.target.checked }));
   $('findAnyway').addEventListener('click', () => send({ type: 'findAnyway' }));

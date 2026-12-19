@@ -216,8 +216,13 @@
     const all = await chrome.storage.local.get(null);
     const videos = {}, songs = {};
     for (const [k, v] of Object.entries(all)) {
-      if (k.startsWith('v:') && v && typeof v.offset === 'number') videos[k.slice(2)] = { offset: v.offset, offsetFor: v.offsetFor ?? null };
-      else if (k.startsWith('t:') && v && typeof v.offset === 'number') songs[k.slice(2)] = { offset: v.offset };
+      if (k.startsWith('v:') && v && typeof v.offset === 'number') {
+        videos[k.slice(2)] = { offset: v.offset, offsetFor: v.offsetFor ?? null };
+        if (Array.isArray(v.pauses) && v.pauses.length) videos[k.slice(2)].pauses = v.pauses;
+      } else if (k.startsWith('t:') && v && typeof v.offset === 'number') {
+        songs[k.slice(2)] = { offset: v.offset };
+        if (Array.isArray(v.pauses) && v.pauses.length) songs[k.slice(2)].pauses = v.pauses;
+      }
     }
     return { videos, songs };
   }
@@ -227,7 +232,7 @@
   }
   async function showTimings() {
     const { videos } = await readTimings();
-    const n = Object.values(videos).filter((v) => v.offset !== 0).length;
+    const n = Object.values(videos).filter((v) => v.offset !== 0 || v.pauses).length;
     $('timingText').textContent = n ? n + (n === 1 ? ' video has' : ' videos have') + ' a saved timing fix.' : 'No timing fixes saved yet.';
   }
 
@@ -257,13 +262,23 @@
     const keys = Object.keys(data.videos || {}).filter((id) => /^[\w-]{6,20}$/.test(id) && num(data.videos[id].offset));
     const current = await chrome.storage.local.get(keys.map((id) => 'v:' + id));
     const patch = {};
+    // Pause fixes (2.5 and later); backups from older versions simply have none.
+    const pausesOf = (rec, offset) => DLS.packPauses(DLS.cleanPauses(rec && rec.pauses, offset));
     for (const id of keys) {
-      patch['v:' + id] = { ...(current['v:' + id] || {}), offset: data.videos[id].offset, offsetFor: data.videos[id].offsetFor ?? null };
+      const { pauses: oldPauses, ...cur } = current['v:' + id] || {};
+      patch['v:' + id] = { ...cur, offset: data.videos[id].offset, offsetFor: data.videos[id].offsetFor ?? null };
       if (patch['v:' + id].offsetFor === null) delete patch['v:' + id].offsetFor;
+      const pauses = pausesOf(data.videos[id], data.videos[id].offset);
+      if (pauses.length) patch['v:' + id].pauses = pauses;
     }
     let songs = 0;
     for (const [key, v] of Object.entries(data.songs || {})) {
-      if (/^\d+:\d+$/.test(key) && v && num(v.offset)) { patch['t:' + key] = { offset: v.offset, at: Date.now() }; songs++; }
+      if (/^\d+:\d+$/.test(key) && v && num(v.offset)) {
+        patch['t:' + key] = { offset: v.offset, at: Date.now() };
+        const pauses = pausesOf(v, v.offset);
+        if (pauses.length) patch['t:' + key].pauses = pauses;
+        songs++;
+      }
     }
     await chrome.storage.local.set(patch);
     timingMsg('Restored timing for ' + keys.length + (keys.length === 1 ? ' video' : ' videos') + '.', 'ok');
@@ -285,7 +300,7 @@
     for (const [k, v] of Object.entries(all)) {
       if (k.startsWith('t:')) remove.push(k);
       else if (k.startsWith('v:') && v && 'offset' in v) {
-        const { offset, offsetFor, ...rest } = v;
+        const { offset, offsetFor, pauses, ...rest } = v;
         if (Object.keys(rest).length) patch[k] = rest; else remove.push(k);
       }
     }
