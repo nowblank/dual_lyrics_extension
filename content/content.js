@@ -13,7 +13,7 @@
 
   const SITE = location.hostname === 'music.youtube.com' ? 'music' : 'youtube';
   const HOLD_MAX = 12;   // hide a line after this many seconds on screen
-  const TICK_MS = 50;    // how often the lyrics are checked against the music
+  const TICK_MS = 30;    // how often the lyrics are checked against the music while it plays
 
   const S = {
     settings: { ...DLS.DEFAULTS },
@@ -153,15 +153,20 @@
     overlay.classList.toggle('dl2-drag', !!s.draggable);
   }
 
-  function onTime() { if (document.hidden) render(); } // animation frames pause in hidden tabs
+  // Animation frames pause in hidden tabs (and while the video is paused nothing moves),
+  // so these video events keep the lyrics right in those cases.
+  function onTime() { if (document.hidden) render(); }
+  function onPlay() { startTicking(); }
+  function onJump() { render(); }
+  const VIDEO_EVENTS = [['timeupdate', onTime], ['play', onPlay], ['playing', onPlay], ['pause', onJump], ['seeked', onJump], ['loadeddata', onJump]];
 
   function getVideo() {
     if (!video || !video.isConnected) {
       const p = findPlayer();
       video = (p && p.querySelector('video')) || document.querySelector('video');
       if (video !== timedVideo) {
-        if (timedVideo) timedVideo.removeEventListener('timeupdate', onTime);
-        if (video) video.addEventListener('timeupdate', onTime);
+        if (timedVideo) for (const [t, f] of VIDEO_EVENTS) timedVideo.removeEventListener(t, f);
+        if (video) for (const [t, f] of VIDEO_EVENTS) video.addEventListener(t, f);
         timedVideo = video;
       }
     }
@@ -221,11 +226,18 @@
     }
   }
 
+  /** Lyrics only need checking many times a second while timed lyrics are showing and the video plays. */
+  function needsTicking() {
+    return S.kind === 'synced' && S.phase === 'ready' && !!S.settings.enabled && S.lines.length > 0;
+  }
   function loop(now) {
+    rafId = 0;
+    if (dead) return;
+    if (!needsTicking()) { if (overlay) render(); return; }
+    if (now - lastTick >= TICK_MS) { lastTick = now; render(); }
+    const v = getVideo();
+    if (v && (v.paused || v.ended)) { render(); return; } // the "play" event starts it again
     rafId = requestAnimationFrame(loop);
-    if (now - lastTick < TICK_MS) return;
-    lastTick = now;
-    render();
   }
   function startTicking() { if (!rafId && !dead) rafId = requestAnimationFrame(loop); }
   function stopTicking() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
@@ -446,6 +458,7 @@
       upgrading: false, offset: 0, timingFrom: '', playDuration: 0, manualId: null, durDiff: 0, musicWhy: ''
     });
     S.renderVersion++;
+    startTicking(); // draws at once, even while paused
     setLine(-1);
     hideToast();
     broadcast(snapshot());
@@ -582,6 +595,7 @@
       if (restored) { S.offset = restored.offset; S.timingFrom = restored.from; }
     }
     S.renderVersion++;
+    startTicking(); // draws at once, even while paused
     setPhase('ready', '');
     if (S.kind === 'synced' && restored && restored.offset) {
       toast('♪ ' + name + ', with your saved timing (' + DLS.formatOffset(S.offset).toLowerCase() + ')', 4000);
@@ -615,10 +629,11 @@
     S.trEngine = res.engine || '';
     S.translation = 'ready';
     S.renderVersion++;
+    startTicking(); // draws at once, even while paused
     pushLines();
   }
 
-  async function translateLines() {
+  async function translateLines(retried) {
     const token = S.token;
     const want = trWanted();
     const stale = () => !alive() || token !== S.token || want !== trWanted();
@@ -641,8 +656,13 @@
     } else if (res.error || !Array.isArray(res.out)) {
       S.translation = 'failed';
       S.trNote = res.error || 'Translation failed.';
-      toast('Translation failed: ' + S.trNote, 6000);
       pushStatus();
+      if (!retried) {
+        // Often a service is only busy for a moment: try once more, quietly.
+        setTimeout(() => { if (!stale() && S.translation === 'failed') translateLines(true); }, 20000);
+      } else {
+        toast('Translation failed. The Dual Lyrics popup can try again.', 5000);
+      }
       return;
     }
     if (Array.isArray(res.out)) applyTranslation(texts, res);
@@ -671,6 +691,7 @@
     S.trLang = '';
     S.trEngine = '';
     S.renderVersion++;
+    startTicking(); // draws at once, even while paused
     pushLines();
     translateLines();
   }
@@ -708,6 +729,7 @@
   function setOffset(value, quiet) {
     S.offset = Math.round((Number(value) || 0) * 100) / 100;
     S.renderVersion++;
+    startTicking(); // draws at once, even while paused
     saveTiming();
     if (!quiet) toast(S.offset ? 'Lyrics timing: ' + DLS.formatOffset(S.offset).toLowerCase() : 'Lyrics timing reset', 1800);
     pushStatus();
@@ -878,6 +900,7 @@
     }
     applySettings();
     S.renderVersion++;
+    startTicking(); // draws at once, even while paused
     pushStatus();
 
     if (before.enabled !== S.settings.enabled) {
@@ -904,7 +927,7 @@
     clearTimeout(toastTimer);
     for (const f of cleanups.splice(0)) { try { f(); } catch (e) { /* ignore */ } }
     if (resizeObs) resizeObs.disconnect();
-    if (timedVideo) timedVideo.removeEventListener('timeupdate', onTime);
+    if (timedVideo) for (const [t, f] of VIDEO_EVENTS) timedVideo.removeEventListener(t, f);
     for (const p of ports) { try { p.disconnect(); } catch (e) { /* ignore */ } }
     ports.clear();
     if (overlay) overlay.remove();
@@ -925,7 +948,11 @@
     on(document, 'yt-navigate-finish', () => { checkNav(); });
     on(window, 'popstate', () => setTimeout(checkNav, 50));
     on(document, 'keydown', onKey, true);
-    every(1000, checkNav);
+    every(1000, () => {
+      checkNav();
+      // Keeps the lyrics attached when YouTube rebuilds its player (theatre mode, mini player).
+      if (!dead && S.videoId) { if (needsTicking()) { getVideo(); startTicking(); } else if (overlay) render(); }
+    });
     every(3000, () => { if (!alive()) teardown(); });
     checkNav();
   }

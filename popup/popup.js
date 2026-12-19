@@ -69,6 +69,7 @@
 
     $('findAnyway').hidden = !(st && st.enabled && st.phase === 'notmusic');
     $('retry').hidden = !(st && st.enabled && st.phase === 'error');
+    $('retryTr').hidden = !(st && st.enabled && st.phase === 'ready' && st.translation === 'failed');
 
     const synced = !!(st && st.enabled && st.phase === 'ready' && st.kind === 'synced');
     $('timing').hidden = !synced;
@@ -107,6 +108,7 @@
   $('introBtn').addEventListener('click', (e) => command({ type: 'setOffset', value: Number(e.currentTarget.dataset.value) }));
   $('findAnyway').addEventListener('click', () => command({ type: 'findAnyway' }));
   $('retry').addEventListener('click', () => command({ type: 'retry' }));
+  $('retryTr').addEventListener('click', () => command({ type: 'retranslate' }));
   $('autoMatch').addEventListener('click', () => {
     $('results').textContent = '';
     $('searchMsg').textContent = '';

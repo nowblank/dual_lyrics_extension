@@ -108,7 +108,7 @@
     if (st.kind === 'plain') parts.push(where === 'panel' ? 'Lyrics without timing' : 'Lyrics without timing, shown in the lyrics panel only');
     else parts.push(st.lineCount + ' timed lines' + (st.manual ? ', chosen by you' : st.confidence === 'medium' ? ', best match' : ''));
     if (st.translation === 'pending') parts.push('translating…');
-    else if (st.translation === 'failed') parts.push('translation failed (All settings, Check translation services shows why)');
+    else if (st.translation === 'failed') parts.push('translation failed (All settings, Check translation services shows which services work)');
     else if (st.translation === 'off') parts.push('translation off');
     else if (st.translation === 'ready' && st.trLang) {
       parts.push('translated to ' + DLS.langName(st.trLang) + (st.trEngine ? ' by ' + st.trEngine : ''));

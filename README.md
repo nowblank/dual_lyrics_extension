@@ -2,7 +2,23 @@
 
 Synced song lyrics on YouTube and YouTube Music, in two languages, one line below the other.
 
-Version 2.3 works in **Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari**.
+Version 2.4 works in **Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari**.
+
+### New in 2.4
+
+- **Finds the right song more often.** Titles like "Song Full Song | Actors | Singer",
+  "Song (Official Video) Artist ft. Singer", "Artist: Song", `Artist "Song"`,
+  "Song (Hindi) | Film" and K-pop titles with "_" are now read correctly, and lyric channels
+  or record labels (T-Series, HYBE LABELS…) are no longer mistaken for the singer.
+- **More reliable free translation.** Google is tried first (it handles songs written in English
+  letters, like Hinglish, best), then Bing, then the browser's offline translator. When Google
+  refuses its usual address, Dual Lyrics now moves on to Google's other addresses instead of
+  giving up. Whichever service worked last is tried first, and a busy service is rested for a while.
+- **A failed translation tries again by itself** after 20 seconds, and the popup and lyrics panel
+  have a **Try the translation again** button.
+- **Lighter on your computer.** The lyrics are only checked against the music while a song with
+  timed lyrics is actually playing, and still update straight away when you pause, skip or nudge the timing.
+- Automated checks for song matching and translation (`node --test tests/*.test.mjs`).
 
 ---
 
@@ -101,11 +117,11 @@ In Safari the lyrics panel opens in a small window next to the video, because Sa
 | Lyrics on the video, timing fixes, YouTube Music | Yes | Yes | Yes | Yes |
 | Lyrics panel | Browser's side panel | Small window | Firefox sidebar | Small window |
 | Free offline translator (no internet, no limits) | Yes (Edge, Chrome 138+) | No | No | No |
-| Free online translation (Bing, then Google) | Yes | Yes | Yes | Yes |
+| Free online translation (Google, then Bing) | Yes | Yes | Yes | Yes |
 | Claude translation (your own key) | Yes | Yes | Yes | Yes |
 | Changing keyboard shortcuts | Yes | Yes | Yes | No (keys stay Alt+Shift+L / Y) |
 
-Where the offline translator isn't available, Dual Lyrics simply uses Bing, then Google.
+Where the offline translator isn't available, Dual Lyrics simply uses Google and Bing.
 
 ---
 
@@ -143,14 +159,18 @@ don't look like songs (vlogs, tutorials). On those, the popup has a **Find lyric
 
 ## Free translation: what is used
 
-1. The browser's built-in offline translator, if it has one and it's set up (Edge, and
-   Chrome 138 or later). To set it up, open All settings > Check translation services >
-   **Download now** (one time). It then works without the internet and has no daily limits.
-2. Otherwise Bing (the service behind bing.com/translator).
-3. Google as a last resort.
+1. Google. It copes best with songs written in English letters (Hinglish, for example).
+2. Bing (the service behind bing.com/translator), when Google is busy.
+3. The browser's built-in offline translator, if it has one and it's set up (Edge, and
+   Chrome 138 or later), when neither answers. To set it up, open All settings > Check
+   translation services > **Download now** (one time). It then works without the internet.
 
-If a song shows "translation failed", All settings > Check translation services shows which
-of these work on your computer right now.
+The service that worked last time is tried first, and a service that says "too many requests"
+is left alone for 15 minutes. Google and Bing's free access is unofficial and can change.
+
+If a song shows "translation failed", Dual Lyrics tries once more by itself after 20 seconds.
+The popup and the lyrics panel also have a **Try the translation again** button, and All settings >
+Check translation services shows which services work on your computer right now.
 
 ## Better translations with Claude (optional)
 
@@ -214,7 +234,7 @@ Each store needs your own account; nothing here has been published.
 
 All stores ask for a short description, screenshots and a privacy policy. A privacy policy
 for Dual Lyrics would say: the video's title and channel are sent to LRCLIB to find lyrics;
-lyric lines are sent to Bing, Google or (only if you add your key) Anthropic to translate
+lyric lines are sent to Google, Bing or (only if you add your key) Anthropic to translate
 them; nothing else leaves the browser, and settings stay on your computer.
 
 ---
@@ -225,6 +245,10 @@ The files in this repository are the Chromium version and can be loaded unpacked
 `node tools/build.mjs` (Node.js 18 or later, nothing to install) makes a copy for each
 browser in `dist/` with the manifest adjusted for it, and the zips in `packages/`.
 Run it after every change and commit the new zips.
+
+`node --test tests/*.test.mjs` runs the automated checks: song matching on real YouTube titles,
+timed-lyrics parsing, and lyrics lookup and the translation fallbacks against stand-ins for
+LRCLIB, Google, Bing and the offline translator. The tests are not part of the packages.
 
 | File | What it is |
 |---|---|
@@ -238,4 +262,5 @@ Run it after every change and commit the new zips.
 | `ui/` | shared look and helpers, including the differences between browsers |
 | `icons/` | the extension icon |
 | `tools/build.mjs` | makes the per-browser packages |
+| `tests/` | automated checks (`node --test tests/*.test.mjs`) |
 | `packages/` | ready-to-install zips |

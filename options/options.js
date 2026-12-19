@@ -23,8 +23,8 @@
     $('welcomeText').textContent = 'Play a song on YouTube or YouTube Music. The lyrics appear on the video, with the translation under each line. Everything below is optional.';
     $('welcome').hidden = false;
   } else if (welcome === 'update') {
-    $('welcomeTitle').textContent = 'New in Dual Lyrics 2.0';
-    $('welcomeText').textContent = 'A lyrics panel in the sidebar, YouTube Music support, better song matching, Hindi in English letters, lyrics you can drag, and optional Claude translations. If lyrics don\'t appear in a YouTube tab that was already open, refresh it once.';
+    $('welcomeTitle').textContent = 'New in Dual Lyrics ' + DLS.VERSION.split('.').slice(0, 2).join('.');
+    $('welcomeText').textContent = 'Better song matching for film songs and K-pop titles, more reliable free translation, smoother lyrics that use less battery, and a "Try again" button when a translation fails. If lyrics don\'t appear in a YouTube tab that was already open, refresh it once.';
     $('welcome').hidden = false;
   }
   $('version').textContent = DLS.VERSION;
@@ -317,7 +317,7 @@
 
   async function checkOffline(row) {
     if (typeof Translator === 'undefined' || typeof LanguageDetector === 'undefined') {
-      row.set(UI.browserName() + ' has no built-in offline translator, so Bing and Google are used. (Edge and Chrome have one.)', '');
+      row.set(UI.browserName() + ' has no built-in offline translator. Google and Bing are used. (Edge and Chrome have one.)', '');
       return;
     }
     const states = [await LanguageDetector.availability()];
@@ -327,14 +327,14 @@
         const t = await Translator.create({ sourceLanguage: 'en', targetLanguage: s.targetLang });
         const text = await t.translate(SAMPLE_LINE);
         try { t.destroy(); } catch (e) { /* ignore */ }
-        row.set('Ready, and used first. "' + text + '"', 'ok');
+        row.set('Ready. Used when Google and Bing can\'t answer. "' + text + '"', 'ok');
       } catch (e) {
         row.set('Ready.', 'ok');
       }
       return;
     }
     if (states.includes('unavailable')) {
-      row.set(UI.browserName() + " can't translate between these languages offline. Bing and Google are used instead.", '');
+      row.set(UI.browserName() + " can't translate between these languages offline. Google and Bing are used.", '');
       return;
     }
     row.set('Needs a one-time download by ' + UI.browserName() + ', then it works without the internet.', '');
@@ -360,8 +360,8 @@
   $('checkTr').addEventListener('click', async () => {
     $('trChecks').textContent = '';
     $('checkTr').disabled = true;
+    const online = { Google: checkRow('Google'), Bing: checkRow('Bing') };
     const offline = checkRow(UI.browserName() + "'s offline translator");
-    const online = { Bing: checkRow('Bing'), Google: checkRow('Google') };
     try { await checkOffline(offline); } catch (e) { offline.set('Could not check: ' + e.message, 'warn'); }
     let r;
     try { r = await chrome.runtime.sendMessage({ type: 'testTranslation', to: s.targetLang }); } catch (e) { r = { error: e.message }; }
