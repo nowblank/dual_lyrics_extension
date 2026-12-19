@@ -12,7 +12,8 @@ const LRCLIB = 'https://lrclib.net/api';
 const LRCLIB_HEADERS = { 'Lrclib-Client': 'Dual Lyrics for YouTube ' + DLS.VERSION + ' (personal browser extension)' };
 const BING_PAGE = 'https://www.bing.com/translator';
 const BING_URL = 'https://www.bing.com/ttranslatev3';
-const GT_URL = 'https://translate.googleapis.com/translate_a/single?sl=auto';
+const GT_SINGLE = 'https://translate.googleapis.com/translate_a/single';
+const GT_BATCH = 'https://translate.googleapis.com/translate_a/t';
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 const YT_MATCHES = ['https://www.youtube.com/*', 'https://music.youtube.com/*'];
 
@@ -123,7 +124,7 @@ const HANDLERS = {
     const line = ['Every window holds a different song'];
     to = DLS.baseLang(to) || 'hi';
     const out = [];
-    for (const [name, fn] of [['Bing', bingTranslate], ['Google', googleTranslate]]) {
+    for (const [name, fn] of [['Google', googleTranslate], ['Bing', bingTranslate]]) {
       try {
         const r = await fn(line, to, DLS.isNonLatin(to));
         out.push({ name, ok: !!r.out[0], text: r.out[0], roman: r.roman ? r.roman[0] : '' });
@@ -375,27 +376,76 @@ async function loadTranslation(key, texts) {
   };
 }
 
-/**
- * Free translation. Tries the browser's built-in offline translator (Edge and
- * Chrome have one; it runs in the YouTube tab), then Bing, then Google. Switches to `alt` when the song is
- * already in `to`. The offline translator can't write Latin letters, so it is
- * skipped when those are wanted.
+/*
+ * Free translation. Three services, tried in turn:
+ *   Google (handles songs written in English letters, like Hinglish, best),
+ *   Bing (Microsoft), and the browser's built-in offline translator (Edge and
+ *   Chrome have one; it runs in the YouTube tab and needs no internet).
+ * The one that worked last time is tried first, and a service that just refused
+ * ("too many requests") waits a while before it is asked again. When the song
+ * is already in `to`, the lyrics go into `alt` instead.
  */
+const FREE_ENGINES = [
+  { id: 'google', name: 'Google', fn: (...a) => googleTranslate(...a), romanizes: true },
+  { id: 'bing', name: 'Bing', fn: (...a) => bingTranslate(...a), romanizes: true },
+  { id: 'device', name: 'your browser (offline)', fn: (...a) => deviceTranslate(...a), romanizes: false }
+];
+const COOLDOWN_LIMITED = 15 * 60 * 1000; // after "too many requests"
+const COOLDOWN_FAILED = 2 * 60 * 1000;   // after any other failure
+
+/** Which free services worked or failed lately. Kept for the browser session. */
+async function engineHealth() {
+  try {
+    const area = chrome.storage.session || chrome.storage.local;
+    return (await area.get('trHealth')).trHealth || {};
+  } catch (e) {
+    return {};
+  }
+}
+async function noteEngine(id, ok, err) {
+  const health = await engineHealth();
+  const now = Date.now();
+  if (ok) health[id] = { okAt: now, waitUntil: 0 };
+  else {
+    const limited = !!(err && (err.status === 429 || err.status === 403 || err.limited));
+    health[id] = { ...(health[id] || {}), waitUntil: now + (limited ? COOLDOWN_LIMITED : COOLDOWN_FAILED), error: errText(err) };
+  }
+  try { await (chrome.storage.session || chrome.storage.local).set({ trHealth: health }); } catch (e) { /* not remembered */ }
+}
+
+/** The free services in the order to try them now. */
+function engineOrder(health, now) {
+  const resting = (e) => ((health[e.id] && health[e.id].waitUntil) || 0) > now;
+  // The offline translator stays last: it is weaker with song lyrics, and with songs written in English letters.
+  const lastOk = (e) => (e.id !== 'device' && health[e.id] && health[e.id].okAt) || 0;
+  return FREE_ENGINES
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => (resting(a.e) - resting(b.e)) || (lastOk(b.e) - lastOk(a.e)) || (a.i - b.i))
+    .map((x) => x.e);
+}
+
 async function translateFree(texts, { to, alt, wantRoman, tabId }) {
-  const engines = [['your browser (offline)', deviceTranslate, false], ['Bing', bingTranslate, true], ['Google', googleTranslate, true]];
   const errors = [];
-  for (const [name, fn, romanizes] of engines) {
-    if (wantRoman && !romanizes && DLS.isNonLatin(to)) continue;
+  const order = engineOrder(await engineHealth(), Date.now());
+  for (const engine of order) {
+    if (wantRoman && !engine.romanizes && DLS.isNonLatin(to) && errors.length < order.length - 1) {
+      // The offline translator can't write in Latin letters: use it only if nothing else works.
+      errors.push(engine.name + ': skipped (can\'t write in English letters)');
+      continue;
+    }
     try {
       let lang = to;
-      let r = await fn(texts, lang, wantRoman && DLS.isNonLatin(lang), { tabId });
+      let r = await engine.fn(texts, lang, wantRoman && DLS.isNonLatin(lang), { tabId });
       if (alt && !DLS.sameLang(alt, to) && r.detected && DLS.sameLang(r.detected, to)) {
         lang = alt; // the song is already in the chosen language
-        r = await fn(texts, lang, wantRoman && DLS.isNonLatin(lang), { tabId });
+        r = await engine.fn(texts, lang, wantRoman && DLS.isNonLatin(lang), { tabId });
       }
-      return { out: r.out, roman: r.roman, lang, engine: name };
+      if (!r.out.some(Boolean)) throw new Error('empty reply');
+      await noteEngine(engine.id, true);
+      return { out: r.out, roman: r.roman, lang, engine: engine.name };
     } catch (e) {
-      errors.push(name + ': ' + errText(e));
+      if (engine.id !== 'device') await noteEngine(engine.id, false, e);
+      errors.push(engine.name + ': ' + errText(e));
     }
   }
   throw new Error('Translation services unavailable (' + errors.join('; ') + ')');
@@ -460,8 +510,16 @@ async function deviceTranslate(texts, to, wantRoman, ctx) {
 let bingSession = null;
 async function bingSessionGet(fresh) {
   if (!fresh && bingSession && Date.now() < bingSession.exp) return bingSession;
+  if (!fresh && !bingSession) {
+    // The background worker restarts often; keep the session for the browser session.
+    try {
+      const saved = chrome.storage.session && (await chrome.storage.session.get('bingSession')).bingSession;
+      if (saved && Date.now() < saved.exp) return (bingSession = saved);
+    } catch (e) { /* not available */ }
+  }
   bingSession = null;
   const r = await fetchWithTimeout(BING_PAGE, { credentials: 'include' }, 15000);
+  if (r.status === 429) throw httpError(429);
   if (!r.ok) throw httpError(r.status);
   const html = await r.text();
   const abuse = /params_AbusePreventionHelper\s*=\s*\[([^\]]+)\]/.exec(html);
@@ -477,6 +535,7 @@ async function bingSessionGet(fresh) {
     iid: iid ? iid[1] : 'translator.5024',
     exp: Date.now() + Math.max(60000, Math.min(ttl, 3600000) - 600000)
   };
+  try { if (chrome.storage.session) await chrome.storage.session.set({ bingSession }); } catch (e) { /* not kept */ }
   return bingSession;
 }
 
@@ -531,30 +590,107 @@ async function bingTranslate(texts, to, wantRoman) {
   return { out, roman: wantRoman && roman.some(Boolean) ? roman : null, detected: topVote(votes) };
 }
 
-// --- Google (last resort) ---------------------------------------------------------
-// Google limits its old "gtx" address heavily; "at" usually still answers.
-let gtClients = ['at', 'gtx'];
-async function googleCall(text, tl, wantRoman) {
+// --- Google ---------------------------------------------------------------------
+// Google's free addresses come and go: "client=at" usually answers and can also
+// write Hindi in English letters; the "dict-chrome-ex" address (used by Google's
+// own dictionary extension) translates many lines in one go but without English
+// letters; "gtx" is the old address, often refused now. A refusal sends the
+// browser to a "sorry" page, which is treated like "too many requests".
+const GOOGLE_METHODS = [
+  { id: 'at', roman: true },
+  { id: 'dict', roman: false },
+  { id: 'gtx', roman: true }
+];
+const googleResting = {}; // method id -> time it may be used again
+
+function limitedError(what) {
+  const e = new Error(what + ' is refusing requests right now (too many requests)');
+  e.limited = true;
+  e.status = 429;
+  return e;
+}
+
+async function googleFetch(url, params) {
+  const body = new URLSearchParams();
+  for (const [k, v] of params) body.append(k, v);
+  const r = await fetchWithTimeout(url, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+    body: body.toString()
+  }, 15000);
+  if (r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400) || r.status === 429 || r.status === 403) {
+    throw limitedError('Google');
+  }
+  if (!r.ok) throw httpError(r.status);
+  const data = await r.json().catch(() => null);
+  if (!data) throw new Error('unexpected reply');
+  return data;
+}
+
+/** One request with the "single" address: many lines joined by line breaks. */
+async function googleSingle(client, lines, tl, wantRoman) {
+  const params = [['client', client], ['sl', 'auto'], ['tl', tl], ['dt', 't']];
+  if (wantRoman) params.push(['dt', 'rm']);
+  params.push(['q', lines.join('\n')]);
+  const data = await googleFetch(GT_SINGLE, params);
+  if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('unexpected reply');
+  let tr = '', ro = '';
+  for (const seg of data[0]) {
+    if (!Array.isArray(seg)) continue;
+    if (typeof seg[0] === 'string') tr += seg[0];
+    else if (seg[0] == null && typeof seg[2] === 'string') ro += seg[2];
+  }
+  const a = tr.replace(/\n$/, '').split('\n');
+  const b = ro ? ro.replace(/\n$/, '').split('\n') : [];
+  return {
+    out: a.length === lines.length ? a : null,
+    roman: b.length === lines.length ? b : null,
+    detected: typeof data[2] === 'string' ? data[2] : ''
+  };
+}
+
+/** One request with the "dict-chrome-ex" address: each line sent separately in the same request. */
+async function googleDict(lines, tl) {
+  const params = [['client', 'dict-chrome-ex'], ['sl', 'auto'], ['tl', tl]];
+  for (const l of lines) params.push(['q', l]);
+  let data = await googleFetch(GT_BATCH, params);
+  if (lines.length === 1 && Array.isArray(data) && typeof data[0] === 'string') data = [data];
+  if (!Array.isArray(data) || data.length !== lines.length) throw new Error('unexpected reply');
+  const votes = {};
+  const out = data.map((x, i) => {
+    const pair = Array.isArray(x) ? x : [x];
+    if (typeof pair[1] === 'string') votes[pair[1]] = (votes[pair[1]] || 0) + lines[i].length;
+    return String(pair[0] == null ? '' : pair[0]);
+  });
+  return { out, roman: null, detected: topVote(votes) };
+}
+
+/** Translates one chunk of lines, trying Google's addresses in turn. */
+async function googleChunk(lines, tl, wantRoman) {
+  const now = Date.now();
+  // Addresses that can write English letters first when those are wanted; resting ones last.
+  const methods = GOOGLE_METHODS
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => ((googleResting[a.m.id] || 0) > now) - ((googleResting[b.m.id] || 0) > now) ||
+      (wantRoman ? b.m.roman - a.m.roman : 0) || a.i - b.i)
+    .map((x) => x.m);
   let last = null;
-  for (const client of gtClients.slice()) {
-    const url = GT_URL + '&client=' + client + '&tl=' + encodeURIComponent(tl) + '&dt=t' + (wantRoman ? '&dt=rm' : '') +
-      '&q=' + encodeURIComponent(text);
-    const r = await fetchWithTimeout(url, {}, 12000);
-    if (r.status === 429 || r.status === 403) {
-      last = httpError(r.status);
-      gtClients = gtClients.filter((c) => c !== client).concat(client); // try the other one first next time
-      continue;
+  for (const m of methods) {
+    try {
+      let r = m.id === 'dict' ? await googleDict(lines, tl) : await googleSingle(m.id, lines, tl, wantRoman);
+      if (!r.out) {
+        // Line breaks got merged: ask line by line through the address that keeps lines apart.
+        const each = await googleDict(lines, tl).catch(() => null);
+        if (!each) throw new Error('lines did not line up');
+        r = { ...each, roman: r.roman, detected: r.detected || each.detected };
+      }
+      googleResting[m.id] = 0;
+      return r;
+    } catch (e) {
+      last = e;
+      googleResting[m.id] = Date.now() + (e.limited ? COOLDOWN_LIMITED : COOLDOWN_FAILED);
     }
-    if (!r.ok) throw httpError(r.status);
-    const data = await r.json();
-    if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('unexpected reply');
-    let tr = '', ro = '';
-    for (const seg of data[0]) {
-      if (!Array.isArray(seg)) continue;
-      if (typeof seg[0] === 'string') tr += seg[0];
-      else if (seg[0] == null && typeof seg[2] === 'string') ro += seg[2];
-    }
-    return { tr, ro, detected: typeof data[2] === 'string' ? data[2] : '' };
   }
   throw last || new Error('no answer');
 }
@@ -562,23 +698,11 @@ async function googleCall(text, tl, wantRoman) {
 async function googleTranslate(texts, to, wantRoman) {
   const code = DLS.engineCode('google', to);
   const out = [], roman = [], votes = {};
-  for (const chunk of chunked(texts, 60, 1500)) {
-    let tr = null, ro = null;
-    const res = await googleCall(chunk.join('\n'), code, wantRoman);
-    const a = res.tr.replace(/\n$/, '').split('\n');
-    const b = res.ro ? res.ro.replace(/\n$/, '').split('\n') : [];
-    if (a.length === chunk.length) {
-      tr = a;
-      ro = b.length === chunk.length ? b : null;
-    }
+  for (const chunk of chunked(texts, 80, 4000)) {
+    const res = await googleChunk(chunk, code, wantRoman);
     if (res.detected) votes[res.detected] = (votes[res.detected] || 0) + chunk.join('').length;
-    if (!tr || (wantRoman && !ro)) {
-      const each = await mapLimit(chunk, 2, async (t) => { await sleep(150); return googleCall(t, code, wantRoman); });
-      tr = each.map((x) => x.tr);
-      ro = each.map((x) => x.ro);
-    }
-    out.push(...tr.map((x) => x.trim()));
-    roman.push(...(ro || chunk.map(() => '')).map((x) => String(x || '').trim()));
+    out.push(...res.out.map((x) => String(x || '').trim()));
+    roman.push(...(res.roman || chunk.map(() => '')).map((x) => String(x || '').trim()));
   }
   return { out, roman: wantRoman && roman.some(Boolean) ? roman : null, detected: topVote(votes) };
 }

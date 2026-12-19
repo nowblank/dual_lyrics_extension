@@ -151,8 +151,9 @@
       $('introBtn').textContent = hint.button;
       $('introBtn').dataset.value = String(hint.value);
     }
-    $('trNote').hidden = !(st && st.trNote && lyricsShown);
+    $('trFail').hidden = !(st && st.trNote && lyricsShown);
     $('trNote').textContent = (st && st.trNote) || '';
+    $('retryTr').hidden = !(st && st.translation === 'failed' && lyricsShown);
 
     const phase = st ? st.phase : '';
     if (phase !== lastPhase) {
@@ -219,6 +220,7 @@
     rows.forEach((r, k) => {
       if (!r) return;
       r.classList.toggle('cur', k === cur);
+      if (k === cur) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current');
       r.classList.toggle('past', i >= 0 && k < i && k !== cur);
     });
     if (!follow) return;
@@ -294,6 +296,7 @@
   $('showTranslation').addEventListener('change', (e) => UI.save({ showTranslation: e.target.checked }));
   $('findAnyway').addEventListener('click', () => send({ type: 'findAnyway' }));
   $('retry').addEventListener('click', () => send({ type: 'retry' }));
+  $('retryTr').addEventListener('click', () => send({ type: 'retranslate' }));
   $('settingsBtn').addEventListener('click', () => chrome.runtime.openOptionsPage());
   $('wrongSong').addEventListener('click', () => {
     findOpen = !findOpen;

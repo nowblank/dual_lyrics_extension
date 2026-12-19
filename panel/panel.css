@@ -60,7 +60,8 @@ body {
   font-size: 13px;
 }
 .hint button { justify-self: start; }
-.tr-note { padding: 8px 18px 0; }
+.tr-fail { padding: 8px 18px 0; display: grid; gap: 6px; }
+.tr-fail button { justify-self: start; }
 .saved { padding: 8px 18px 0; color: var(--ok); }
 
 /* The lyric sheet */
