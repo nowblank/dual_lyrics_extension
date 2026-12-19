@@ -2,7 +2,27 @@
 
 Synced song lyrics on YouTube and YouTube Music, in two languages, one line below the other.
 
-Version 2.4 works in **Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari**.
+Version 2.5 works in **Chrome, Edge, Brave, Opera, Vivaldi, Firefox and Safari**.
+
+### New in 2.5: music videos that stop for a scene
+
+Some music videos stop the song for a scene, some talking or a silence that the audio version
+doesn't have. Before, the lyrics ran ahead after each stop. Now you can fix each stop once, and
+Dual Lyrics remembers it for that video:
+
+- **Pause lyrics** (in the lyrics panel and the popup), or the `\` key on the video: press it
+  when the music stops for the scene. The lyrics wait. Press it again (it now says
+  **Singing is back**) when the singing comes back. That's it: the stop is fixed and saved.
+- Or, after the scene, hover the line being sung in the lyrics panel and click **Sung now**.
+  Near the start of a song this still moves the whole song, like before. Later in the song it
+  fixes the timing from that line on, and the lines before it keep their timing.
+- During a fixed stop no lyric line is shown, and the lyrics carry on in step afterwards.
+  A video with several stops gets a fix for each one.
+- The lyrics panel marks each fixed stop ("Video pauses here: lyrics wait 18 s") with a
+  **Remove** button. **Undo** goes back one change at a time, and **Reset** clears everything.
+- The `[` and `]` keys and the ¼ s buttons now move the part of the song that is playing and the
+  parts after it, so a small correction late in the song doesn't undo your earlier fixes.
+- Pause fixes are included in the timing backup file. Timing saved by older versions keeps working.
 
 ### New in 2.4
 
@@ -134,6 +154,9 @@ Where the offline translator isn't available, Dual Lyrics simply uses Google and
   - `[` lyrics 1/4 second earlier, `Shift + [` 2 seconds earlier
 
   If the video is longer than the song, the popup also offers a one-click fix.
+- Video stops for a scene in the middle of the song? Press `\` when the music stops and
+  `\` again when the singing comes back. The lyrics wait during the scene and stay in step
+  afterwards. The **Pause lyrics** button in the lyrics panel and the popup does the same.
   Timing fixes are saved automatically. Next time you play the song, the lyrics start
   already in sync (the popup and panel say "Saved"). Another upload of the same recording
   gets your timing too. Turn this off in Settings > Saved data > Remember my timing fixes.
@@ -149,6 +172,10 @@ Open it with **Open lyrics panel** in the popup. It shows the whole song with th
 translation under every line, and follows along as the song plays.
 - Click a line to jump the video to it.
 - Hover a line and click **Sung now** when the singer is on that line: the timing fixes itself.
+  Near the start of the song it moves the whole song. After a scene where the video stopped,
+  it fixes the timing from that line on and leaves the earlier lines as they were.
+- **Pause lyrics** / **Singing is back**: for videos that stop for a scene (see "New in 2.5").
+  Each fixed stop shows in the lyrics with a **Remove** button. **Undo** takes back the last change.
 - Songs that only have lyrics without timing are shown here.
 
 ## Wrong song or no lyrics?
@@ -248,7 +275,8 @@ Run it after every change and commit the new zips.
 
 `node --test tests/*.test.mjs` runs the automated checks: song matching on real YouTube titles,
 timed-lyrics parsing, and lyrics lookup and the translation fallbacks against stand-ins for
-LRCLIB, Google, Bing and the offline translator. The tests are not part of the packages.
+LRCLIB, Google, Bing and the offline translator, timing with pause fixes, and the lyrics on a
+stand-in YouTube page (made-up lines only). The tests are not part of the packages.
 
 | File | What it is |
 |---|---|

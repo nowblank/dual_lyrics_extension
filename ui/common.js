@@ -127,19 +127,53 @@
 
   /** Text for the "video is longer than the song" timing hint, or null. */
   function introHint(st) {
-    if (!st || st.kind !== 'synced' || Math.abs(st.offset) > 0.01 || Math.abs(st.durDiff) < 4) return null;
+    if (!st || st.kind !== 'synced' || Math.abs(st.offset) > 0.01 || (st.pauses && st.pauses.length) || st.holding) return null;
+    if (Math.abs(st.durDiff) < 4) return null;
     if (st.durDiff > 0) {
-      return { text: 'This video is ' + st.durDiff + ' s longer than the song. If it has an intro, the lyrics will run early.', button: 'Delay lyrics ' + st.durDiff + ' s', value: st.durDiff };
+      return {
+        text: 'This video is ' + st.durDiff + ' s longer than the song. If it has an intro, the lyrics will run early. ' +
+          'If it stops for a scene in the middle, use Pause lyrics when the music stops and again when it comes back.',
+        button: 'Delay lyrics ' + st.durDiff + ' s',
+        value: st.durDiff
+      };
     }
     return null;
   }
 
+  /** The timing in words: "As published", "0.5 s later, 2 pauses fixed". */
+  function timingLabel(st) {
+    if (!st) return DLS.formatOffset(0);
+    const n = (st.pauses || []).length;
+    const base = DLS.formatOffset(st.offset);
+    if (!n) return base;
+    return (st.offset ? base : 'Start as published') + ', ' + n + (n === 1 ? ' pause' : ' pauses') + ' fixed';
+  }
+
   /** Whether the current timing fix is saved for next time. */
   function timingNote(st) {
-    if (!st || st.kind !== 'synced' || !st.offset) return '';
+    if (!st || st.kind !== 'synced') return '';
+    if (st.holding) return 'Lyrics are waiting for the scene to end. Press Singing is back (or \\ on the video) when the singing returns.';
+    if (!st.offset && !(st.pauses && st.pauses.length)) return '';
     if (!st.remember) return 'Not saved: remembering timing is turned off in Settings.';
     if (st.timingFrom === 'song') return 'Using the timing you saved for this song.';
     return 'Saved. It will be used next time you play this song.';
+  }
+
+  /** How long the lyrics wait at each pause fix: [{i, at, wait}] (wait < 0: the video skips ahead). */
+  function pauseList(st) {
+    const out = [];
+    let prev = st ? Number(st.offset) || 0 : 0;
+    (st && st.pauses ? st.pauses : []).forEach((p, i) => {
+      out.push({ i, at: p.at, wait: Math.round((p.shift - prev) * 10) / 10 });
+      prev = p.shift;
+    });
+    return out;
+  }
+
+  function pauseText(p) {
+    const n = Math.abs(p.wait);
+    const secs = (n >= 10 ? Math.round(n) : n) + ' s';
+    return p.wait >= 0 ? 'Video pauses here: lyrics wait ' + secs : 'Video skips ahead here by ' + secs;
   }
 
   async function search(q) {
@@ -257,6 +291,6 @@
     return 'tab';
   }
 
-  window.UI = { $, el, fillLanguages, debounce, settings, save, saveSoon, saveNow, setTargetLang, targetTab, isYouTube, askTab, describe, nowPlaying, introHint, timingNote, search, renderResults,
+  window.UI = { $, el, fillLanguages, debounce, settings, save, saveSoon, saveNow, setTargetLang, targetTab, isYouTube, askTab, describe, nowPlaying, introHint, timingLabel, timingNote, pauseList, pauseText, search, renderResults,
     browserKind, browserName, shortcutsHint, hasSiteAccess, requestSiteAccess, openPanel };
 })();

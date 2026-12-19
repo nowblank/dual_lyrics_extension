@@ -41,16 +41,20 @@
     <div class="nudges">
       <button type="button" data-delta="-2" title="Show lyrics 2 seconds earlier">−2 s</button>
       <button type="button" data-delta="-0.25" title="Show lyrics a quarter second earlier">−¼ s</button>
-      <button type="button" id="resetOffset" title="Go back to the published timing">Reset</button>
+      <button type="button" id="resetOffset" title="Go back to the published timing and remove all pause fixes">Reset</button>
       <button type="button" data-delta="0.25" title="Show lyrics a quarter second later">+¼ s</button>
       <button type="button" data-delta="2" title="Show lyrics 2 seconds later">+2 s</button>
+    </div>
+    <div class="nudges pauses">
+      <button type="button" id="holdBtn" title="The video stopped for a scene: the lyrics wait. Press again when the singing comes back.">Pause lyrics</button>
+      <button type="button" id="undoTiming" hidden title="Go back to the timing before your last change">Undo</button>
     </div>
     <p class="note saved" id="timingNote" hidden></p>
     <div class="hint" id="introHint" hidden>
       <p id="introText"></p>
       <button type="button" id="introBtn"></button>
     </div>
-    <p class="note">Lyrics ahead of the singer? Press <kbd>]</kbd> on the video. Behind? Press <kbd>[</kbd>.</p>
+    <p class="note">Lyrics ahead of the singer? Press <kbd>]</kbd> on the video. Behind? Press <kbd>[</kbd>. Video stops for a scene? Press <kbd>\</kbd> when the music stops and again when it comes back.</p>
   </section>
 
   <details class="block" id="find" hidden>

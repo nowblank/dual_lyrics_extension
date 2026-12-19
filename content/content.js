@@ -35,6 +35,9 @@
     trNote: '',
     upgrading: false,
     offset: 0,           // seconds; positive = lyrics later
+    pauses: [],          // pause fixes for videos that stop for a scene: [{at, shift}] (see core.js)
+    hold: null,          // {v, t} while the lyrics wait during a scene (\ key or the Pause button)
+    undo: [],            // earlier timings, for Undo
     timingFrom: '',      // '' | 'video' (saved for this video) | 'song' (saved for this song)
     playDuration: 0,     // video length, used to recognise the same recording later
     manualId: null,
@@ -158,7 +161,12 @@
   function onTime() { if (document.hidden) render(); }
   function onPlay() { startTicking(); }
   function onJump() { render(); }
-  const VIDEO_EVENTS = [['timeupdate', onTime], ['play', onPlay], ['playing', onPlay], ['pause', onJump], ['seeked', onJump], ['loadeddata', onJump]];
+  function onSeeked() {
+    // Jumping around the video while the lyrics wait for a scene makes the length of the pause unknown.
+    if (S.hold) { S.hold = null; toast('Pause cancelled because the video jumped. Press \\ again when the music stops.', 3500); pushStatus(); }
+    render();
+  }
+  const VIDEO_EVENTS = [['timeupdate', onTime], ['play', onPlay], ['playing', onPlay], ['pause', onJump], ['seeked', onSeeked], ['loadeddata', onJump]];
 
   function getVideo() {
     if (!video || !video.isConnected) {
@@ -209,9 +217,10 @@
     if (S.kind === 'synced' && S.phase === 'ready' && S.lines.length) {
       const v = getVideo();
       if (v) {
-        const time = v.currentTime - S.offset;
-        raw = DLS.lineIndexAt(S.lines, time);
-        idx = raw >= 0 && time - S.lines[raw].t <= HOLD_MAX ? raw : -1;
+        const at = S.hold ? { t: S.hold.t, gap: true } : DLS.songTimeAt(v.currentTime, S.offset, S.pauses);
+        raw = DLS.lineIndexAt(S.lines, at.t);
+        // During a pause in the video the lyrics wait, with no line on screen.
+        idx = raw >= 0 && !at.gap && at.t - S.lines[raw].t <= HOLD_MAX ? raw : -1;
       }
     }
     S.idx = idx;
@@ -455,7 +464,7 @@
     Object.assign(S, {
       phase: 'idle', message: '', kind: '', detected: null, guess: '', lyrics: null, confidence: '',
       lines: [], idx: -1, rawIdx: -1, translation: 'none', trEngine: '', trLang: '', trNote: '',
-      upgrading: false, offset: 0, timingFrom: '', playDuration: 0, manualId: null, durDiff: 0, musicWhy: ''
+      upgrading: false, offset: 0, pauses: [], hold: null, undo: [], timingFrom: '', playDuration: 0, manualId: null, durDiff: 0, musicWhy: ''
     });
     S.renderVersion++;
     startTicking(); // draws at once, even while paused
@@ -508,6 +517,9 @@
     const prefs = await getVideoPrefs(id);
     if (!ok()) return;
     S.offset = 0; // saved timing is applied once we know which lyrics are used
+    S.pauses = [];
+    S.hold = null;
+    S.undo = [];
     S.manualId = prefs.manualId != null ? prefs.manualId : null;
 
     let det = await waitForPlayerData(id, ok);
@@ -592,13 +604,13 @@
     if (S.kind === 'synced' && S.settings.rememberTiming) {
       restored = await savedTiming(id, rec.id, S.playDuration, prefs);
       if (!ok()) return;
-      if (restored) { S.offset = restored.offset; S.timingFrom = restored.from; }
+      if (restored) { S.offset = restored.offset; S.pauses = restored.pauses; S.timingFrom = restored.from; }
     }
     S.renderVersion++;
     startTicking(); // draws at once, even while paused
     setPhase('ready', '');
-    if (S.kind === 'synced' && restored && restored.offset) {
-      toast('♪ ' + name + ', with your saved timing (' + DLS.formatOffset(S.offset).toLowerCase() + ')', 4000);
+    if (S.kind === 'synced' && restored && (restored.offset || restored.pauses.length)) {
+      toast('♪ ' + name + ', with your saved timing (' + timingWords() + ')', 4000);
     } else if (S.kind === 'synced') {
       toast('♪ ' + name + (S.confidence === 'medium' ? ' (best match, change it in the Dual Lyrics popup)' : ''), 4000);
     } else {
@@ -707,47 +719,135 @@
    */
   async function savedTiming(videoId, lyricsId, duration, prefs) {
     if (typeof prefs.offset === 'number' && (prefs.offsetFor == null || String(prefs.offsetFor) === String(lyricsId))) {
-      return { offset: prefs.offset, from: 'video' };
+      return { offset: prefs.offset, pauses: DLS.cleanPauses(prefs.pauses, prefs.offset), from: 'video' };
     }
     try {
       const key = songKey(lyricsId, duration);
       const t = (await chrome.storage.local.get(key))[key];
-      if (t && typeof t.offset === 'number') return { offset: t.offset, from: 'song' };
+      if (t && typeof t.offset === 'number') return { offset: t.offset, pauses: DLS.cleanPauses(t.pauses, t.offset), from: 'song' };
     } catch (e) { /* storage unavailable */ }
     return null;
   }
 
   function saveTiming() {
     if (!S.settings.rememberTiming || !S.videoId || !S.lyrics) return;
-    saveVideoPrefs(S.videoId, { offset: S.offset, offsetFor: S.lyrics.id });
+    const pauses = S.pauses.length ? DLS.packPauses(S.pauses) : null; // null removes them
+    saveVideoPrefs(S.videoId, { offset: S.offset, offsetFor: S.lyrics.id, pauses });
     try {
-      chrome.storage.local.set({ [songKey(S.lyrics.id, S.playDuration)]: { offset: S.offset, at: Date.now() } });
+      const rec = { offset: S.offset, at: Date.now() };
+      if (pauses) rec.pauses = pauses;
+      chrome.storage.local.set({ [songKey(S.lyrics.id, S.playDuration)]: rec });
     } catch (e) { /* not remembered */ }
     S.timingFrom = 'video';
   }
 
-  function setOffset(value, quiet) {
-    S.offset = Math.round((Number(value) || 0) * 100) / 100;
+  /** Short description of the timing, for messages: "0.5 s later, 2 pauses fixed". */
+  function timingWords() {
+    const n = S.pauses.length;
+    const base = S.offset ? DLS.formatOffset(S.offset).toLowerCase() : '';
+    const pauses = n ? n + (n === 1 ? ' pause' : ' pauses') + ' fixed' : '';
+    return [base, pauses].filter(Boolean).join(', ') || 'as published';
+  }
+
+  /** The one place timing changes: keeps an Undo step, redraws, saves and tells the panel. */
+  function setTiming(offset, pauses, msg, isUndo) {
+    const next = Math.round((Number(offset) || 0) * 100) / 100;
+    const list = DLS.cleanPauses(pauses, next);
+    const same = next === S.offset && JSON.stringify(list) === JSON.stringify(S.pauses);
+    if (!same && !isUndo) {
+      S.undo.push({ offset: S.offset, pauses: S.pauses });
+      if (S.undo.length > 30) S.undo.shift();
+    }
+    S.offset = next;
+    S.pauses = list;
     S.renderVersion++;
     startTicking(); // draws at once, even while paused
     saveTiming();
-    if (!quiet) toast(S.offset ? 'Lyrics timing: ' + DLS.formatOffset(S.offset).toLowerCase() : 'Lyrics timing reset', 1800);
+    if (msg) toast(msg, 2400);
     pushStatus();
   }
-  function nudge(delta) { setOffset(S.offset + (Number(delta) || 0)); }
+
+  /** The song time playing now (frozen while the lyrics wait for a scene). */
+  function songNow() {
+    const v = getVideo();
+    if (S.hold) return S.hold.t;
+    return v ? DLS.songTimeAt(v.currentTime, S.offset, S.pauses).t : 0;
+  }
+
+  function setOffset(value, quiet) {
+    // Sets the starting offset for the whole song (keeps pause fixes, which are counted from the song).
+    const v = Math.round((Number(value) || 0) * 100) / 100;
+    setTiming(v, S.pauses, quiet ? '' : (v ? 'Lyrics timing: ' + DLS.formatOffset(v).toLowerCase() : 'Lyrics timing: as published'));
+  }
+
+  function nudge(delta) {
+    // Moves the part of the song playing now and everything after it, so earlier pause fixes stay right.
+    const r = DLS.nudgeTiming(S.offset, S.pauses, songNow(), Number(delta) || 0);
+    const d = Number(delta) || 0;
+    setTiming(r.offset, r.pauses, 'Lyrics ' + Math.abs(d) + ' s ' + (d > 0 ? 'later' : 'earlier') + (S.pauses.length ? ' from here on' : ''));
+  }
+
+  function resetTiming() {
+    S.hold = null;
+    setTiming(0, [], 'Lyrics timing reset to as published');
+  }
+
+  function undoTiming() {
+    const prev = S.undo.pop();
+    if (!prev) return;
+    S.hold = null;
+    setTiming(prev.offset, prev.pauses, 'Timing change undone', true);
+  }
+
+  function removePause(i) {
+    const p = S.pauses[i];
+    if (!p) return;
+    setTiming(S.offset, S.pauses.filter((x, k) => k !== i), 'Pause fix removed');
+  }
+
+  /** First press: the music stopped for a scene, so the lyrics wait. Second press: it's back. */
+  function toggleHold() {
+    const v = getVideo();
+    if (!v || S.kind !== 'synced' || !S.lines.length) return;
+    if (!S.hold) {
+      S.hold = { v: v.currentTime, t: songNow() };
+      S.renderVersion++;
+      render();
+      toast('⏸ Lyrics are waiting. Press \\ again when the singing comes back.', 0);
+      pushStatus();
+      return;
+    }
+    const h = S.hold;
+    S.hold = null;
+    const waited = v.currentTime - h.v;
+    if (waited < 0.5) {
+      S.renderVersion++;
+      render();
+      toast('Pause cancelled', 1800);
+      pushStatus();
+      return;
+    }
+    const pauses = DLS.addPause(S.offset, S.pauses, h.t, v.currentTime - h.t);
+    setTiming(S.offset, pauses, 'Pause fixed: the lyrics wait ' + Math.round(waited) + ' s here' + (S.settings.rememberTiming ? ', saved for this video' : ''));
+  }
 
   function syncLine(i) {
     const v = getVideo();
     const l = S.lines[i];
     if (!v || !l || l.t == null || S.kind !== 'synced') return;
-    setOffset(v.currentTime - l.t, true);
-    toast('Synced: this line starts now (' + DLS.formatOffset(S.offset).toLowerCase() + ')', 2200);
+    S.hold = null;
+    const r = DLS.syncTiming(S.offset, S.pauses, S.lines, i, v.currentTime);
+    if (!r) return;
+    setTiming(r.offset, r.pauses, r.whole
+      ? 'Synced: this line starts now (' + DLS.formatOffset(r.offset).toLowerCase() + ')'
+      : 'Synced from this line on. Earlier lines keep their timing.');
   }
 
   function seekToLine(i) {
     const l = S.lines[i];
     if (!l || l.t == null) return;
-    seekVideo(l.t + S.offset + 0.02);
+    if (S.hold) { S.hold = null; pushStatus(); }
+    seekVideo(DLS.videoTimeAt(l.t, S.offset, S.pauses) + 0.02);
   }
 
   function isTyping(e) {
@@ -757,9 +857,16 @@
   }
 
   function onKey(e) {
-    if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return;
+    const pauseKey = e.code === 'Backslash' || e.code === 'IntlBackslash' || e.key === '\\';
+    if (e.code !== 'BracketLeft' && e.code !== 'BracketRight' && !pauseKey) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (S.kind !== 'synced' || !S.lines.length || !S.settings.enabled || isTyping(e)) return;
+    if (pauseKey) {
+      if (!e.repeat) toggleHold();
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const step = e.shiftKey ? 2 : 0.25;
     nudge(e.code === 'BracketRight' ? step : -step);
     e.preventDefault();
@@ -785,6 +892,9 @@
       manual: S.manualId != null,
       confidence: S.confidence,
       offset: S.offset,
+      pauses: S.pauses,
+      holding: !!S.hold,
+      canUndo: S.undo.length > 0,
       timingFrom: S.timingFrom,
       remember: !!S.settings.rememberTiming,
       durDiff: S.durDiff,
@@ -816,7 +926,10 @@
       case 'snapshot': return snapshot();
       case 'nudge': if (S.kind === 'synced') nudge(msg.delta); return status();
       case 'setOffset': if (S.kind === 'synced') setOffset(msg.value); return status();
-      case 'resetOffset': setOffset(0); return status();
+      case 'resetOffset': resetTiming(); return status();
+      case 'hold': if (S.kind === 'synced') toggleHold(); return status();
+      case 'undoTiming': undoTiming(); return status();
+      case 'removePause': removePause(Number(msg.i)); return status();
       case 'syncLine': syncLine(Number(msg.i)); return status();
       case 'seek': seekToLine(Number(msg.i)); return status();
       case 'useLyrics':

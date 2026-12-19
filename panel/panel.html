@@ -25,7 +25,12 @@
       <button type="button" data-delta="-0.25" title="Show lyrics a quarter second earlier">−¼ s</button>
       <output id="offset">As published</output>
       <button type="button" data-delta="0.25" title="Show lyrics a quarter second later">+¼ s</button>
-      <button type="button" class="quiet" id="resetOffset" title="Go back to the published timing">Reset</button>
+      <button type="button" class="quiet" id="resetOffset" title="Go back to the published timing and remove all pause fixes">Reset</button>
+    </div>
+    <div class="pause-tools" id="pauseTools" role="group" aria-label="Scenes where the video stops">
+      <button type="button" id="holdBtn" title="The video stopped for a scene: the lyrics wait. Press again when the singing comes back. On the video, the \ key does the same.">Pause lyrics</button>
+      <button type="button" class="quiet" id="undoTiming" hidden title="Go back to the timing before your last change">Undo</button>
+      <span class="note" id="pauseCount"></span>
     </div>
     <div class="tr-toggle">
       <span id="trLabel">Translation</span>
